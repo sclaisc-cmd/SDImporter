@@ -106,6 +106,19 @@ public struct SettingsView: View {
                     .disabled(viewModel.historyCount == 0)
                 }
             }
+
+            Section {
+                HStack {
+                    Text("SDImporter")
+                        .font(.caption.bold())
+                    Spacer()
+                    let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+                    let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+                    Text("v\(version) (\(build))")
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 480, height: 480)

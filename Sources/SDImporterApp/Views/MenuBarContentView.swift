@@ -87,10 +87,23 @@ public struct MenuBarContentView: View {
         }
     }
 
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+    }
+
     private var headerSection: some View {
         HStack(spacing: 8) {
-            Label("SDImporter", systemImage: "sdcard.fill")
-                .font(.headline)
+            HStack(spacing: 6) {
+                Label("SDImporter", systemImage: "sdcard.fill")
+                    .font(.headline)
+                Text("v\(appVersion)")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Color.secondary.opacity(0.14))
+                    .cornerRadius(4)
+            }
             Spacer()
 
             Button {
