@@ -56,6 +56,10 @@ swiftc -O -parse-as-library \
 
 chmod +x "$MACOS_DIR/$APP_NAME"
 
+if [[ -f "$ROOT_DIR/Resources/AppIcon.icns" ]]; then
+    cp "$ROOT_DIR/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+fi
+
 cat > "$CONTENTS_DIR/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -65,6 +69,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'EOF'
     <string>zh-HK</string>
     <key>CFBundleExecutable</key>
     <string>SDImporter</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.local.sdimporter</string>
     <key>CFBundleInfoDictionaryVersion</key>
