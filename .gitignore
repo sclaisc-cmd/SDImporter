@@ -1,0 +1,18 @@
+# Build outputs
+build/
+.build/
+*.app
+*.dylib
+*.swiftmodule
+*.swiftdoc
+*.swiftsourceinfo
+
+# SwiftPM / Xcode
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+
+# macOS
+.DS_Store
+._*
