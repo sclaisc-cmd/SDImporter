@@ -1,5 +1,10 @@
 # SDImporter
 
+<p align="center">
+  <img width="400" alt="SDImporter Screenshot" src="https://github.com/user-attachments/assets/19faca2d-798f-4b7c-b82c-d41975595279" />
+</p>
+
+
 A lightweight native **macOS menu bar app** (Swift + SwiftUI) for importing photos and videos from camera SD cards with RAW+JPG alignment, customizable naming templates, optional Adobe DNG conversion, date selection, duplicate skipping, and safe cleanup.
 
 繁體中文簡介：輕量原生 **macOS Menu Bar 工具**，插入相機 SD 卡後自動偵測、對齊 RAW+JPG 檔名、自訂日期／連拍序號格式、支援 Adobe DNG Converter、按日期勾選匯入、去重及安全刪除原檔。
