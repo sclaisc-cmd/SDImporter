@@ -1,0 +1,56 @@
+name: Build & Release macOS App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build SDImporter.app
+        run: |
+          chmod +x scripts/build_app.sh scripts/run_tests.sh
+          ./scripts/build_app.sh
+
+      - name: Run core tests
+        run: ./scripts/run_tests.sh
+
+      - name: Package zip and checksum
+        id: package
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
+            VERSION="dev-${GITHUB_SHA::7}"
+          fi
+          ARCHIVE="SDImporter-${VERSION}-macos-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/SDImporter.app "build/${ARCHIVE}"
+          (cd build && shasum -a 256 "${ARCHIVE}" > "${ARCHIVE}.sha256")
+          echo "archive=build/${ARCHIVE}" >> "$GITHUB_OUTPUT"
+          echo "checksum=build/${ARCHIVE}.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SDImporter-macos-arm64
+          path: |
+            ${{ steps.package.outputs.archive }}
+            ${{ steps.package.outputs.checksum }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            ${{ steps.package.outputs.archive }}
+            ${{ steps.package.outputs.checksum }}
