@@ -28,6 +28,7 @@ private func expect(_ condition: Bool, _ message: String, file: String = #file, 
 
 private final class MockDNGConverter: DNGConverting {
     var shouldFail: Bool = false
+    var batchCallCount: Int = 0
     func isAvailable(at path: String) -> Bool { true }
     func convert(sourceURL: URL, destinationURL: URL, converterPath: String, compression: DNGCompression) throws {
         if shouldFail {
@@ -35,6 +36,18 @@ private final class MockDNGConverter: DNGConverting {
         }
         try FileManager.default.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("fake-dng-content".utf8).write(to: destinationURL)
+    }
+    func convertBatch(sourceURLs: [URL], outputDirectory: URL, converterPath: String, compression: DNGCompression) throws {
+        batchCallCount += 1
+        if shouldFail {
+            throw DNGConverterError.conversionFailed(exitCode: 1, message: "mock batch error")
+        }
+        try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        for sourceURL in sourceURLs {
+            let stem = sourceURL.deletingPathExtension().lastPathComponent
+            let dest = outputDirectory.appendingPathComponent("\(stem).dng")
+            try Data("fake-dng-content".utf8).write(to: dest)
+        }
     }
     func cancelCurrent() {}
 }
@@ -139,17 +152,28 @@ do {
     try b1.write(to: raw1)
     let dng1 = dst.appendingPathComponent("2026-12-22/2026-12-22-10-00-00-0001.dng")
     let orig1 = dst.appendingPathComponent("2026-12-22/original/2026-12-22-10-00-00-0001.arw")
-    let plan1 = ImportPlan(
-        operations: [PlannedFileOperation(shotID: "1", source: MediaItem(url: raw1, kind: .raw, fileSize: Int64(b1.count), captureDate: Date(), cameraModel: nil, fingerprint: "fp1"), destinationURL: dng1, action: .convertToDNG(keepOriginalAt: orig1))],
-        shotCount: 1, pairedShotCount: 0, videoCount: 0, duplicateCount: 0
+    let mockBatch = MockDNGConverter()
+    let raw1b = src.appendingPathComponent("DSC0001B.ARW")
+    let b1b = Data("raw-1b".utf8)
+    try b1b.write(to: raw1b)
+    let dng1b = dst.appendingPathComponent("2026-12-22/2026-12-22-10-00-00-0002.dng")
+    let orig1b = dst.appendingPathComponent("2026-12-22/original/2026-12-22-10-00-00-0002.arw")
+    let plan1Batch = ImportPlan(
+        operations: [
+            PlannedFileOperation(shotID: "1", source: MediaItem(url: raw1, kind: .raw, fileSize: Int64(b1.count), captureDate: Date(), cameraModel: nil, fingerprint: "fp1"), destinationURL: dng1, action: .convertToDNG(keepOriginalAt: orig1)),
+            PlannedFileOperation(shotID: "1b", source: MediaItem(url: raw1b, kind: .raw, fileSize: Int64(b1b.count), captureDate: Date(), cameraModel: nil, fingerprint: "fp1b"), destinationURL: dng1b, action: .convertToDNG(keepOriginalAt: orig1b))
+        ],
+        shotCount: 2, pairedShotCount: 0, videoCount: 0, duplicateCount: 0
     )
-    let s1 = ImportEngine(dngConverter: MockDNGConverter(), duplicateDetector: det).execute(
-        plan: plan1,
+    let s1 = ImportEngine(dngConverter: mockBatch, duplicateDetector: det).execute(
+        plan: plan1Batch,
         settings: ImportSettings(destinationPath: dst.path, convertToDNG: true, dngRetentionMode: .keepOriginalSubfolder, deleteSourceAfterImport: true)
     ) { _ in }
-    expect(s1.isCleanSuccess && s1.deletedSourceCount == 1, "Success import should delete verified source")
-    expect(FileManager.default.fileExists(atPath: dng1.path) && FileManager.default.fileExists(atPath: orig1.path), "DNG and original backup must exist")
-    expect(!FileManager.default.fileExists(atPath: raw1.path), "Source RAW should be deleted after verification")
+    expect(mockBatch.batchCallCount == 1, "Expected 1 batch call for 2 RAW files, got \(mockBatch.batchCallCount)")
+    expect(s1.isCleanSuccess && s1.deletedSourceCount == 2, "Success batch import should delete verified sources")
+    expect(FileManager.default.fileExists(atPath: dng1.path) && FileManager.default.fileExists(atPath: dng1b.path), "Both DNG outputs must exist")
+    expect(FileManager.default.fileExists(atPath: orig1.path) && FileManager.default.fileExists(atPath: orig1b.path), "Both original backups must exist")
+    expect(!FileManager.default.fileExists(atPath: raw1.path) && !FileManager.default.fileExists(atPath: raw1b.path), "Both source RAWs should be deleted after verification")
 
     // Failure case
     let raw2 = src.appendingPathComponent("DSC0002.ARW")

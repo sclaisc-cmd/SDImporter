@@ -28,7 +28,35 @@ public protocol DNGConverting {
         converterPath: String,
         compression: DNGCompression
     ) throws
+    /// Converts multiple RAW files in a single converter invocation into `outputDirectory`.
+    /// Each output file is expected at `<outputDirectory>/<sourceStem>.dng`.
+    func convertBatch(
+        sourceURLs: [URL],
+        outputDirectory: URL,
+        converterPath: String,
+        compression: DNGCompression
+    ) throws
     func cancelCurrent()
+}
+
+public extension DNGConverting {
+    func convertBatch(
+        sourceURLs: [URL],
+        outputDirectory: URL,
+        converterPath: String,
+        compression: DNGCompression
+    ) throws {
+        for sourceURL in sourceURLs {
+            let stem = sourceURL.deletingPathExtension().lastPathComponent
+            let destURL = outputDirectory.appendingPathComponent("\(stem).dng")
+            try convert(
+                sourceURL: sourceURL,
+                destinationURL: destURL,
+                converterPath: converterPath,
+                compression: compression
+            )
+        }
+    }
 }
 
 public final class AdobeDNGConverter: DNGConverting {
@@ -50,31 +78,69 @@ public final class AdobeDNGConverter: DNGConverting {
         converterPath: String,
         compression: DNGCompression
     ) throws {
+        let outputDir = destinationURL.deletingLastPathComponent()
+        try runConverter(
+            argsPrefix: compressionFlag(compression) + ["-p1", "-fl", "-d", outputDir.path, "-o", destinationURL.lastPathComponent],
+            sourcePaths: [sourceURL.path],
+            outputDir: outputDir,
+            converterPath: converterPath
+        )
+
+        guard let attrs = try? fileManager.attributesOfItem(atPath: destinationURL.path),
+              let size = attrs[.size] as? NSNumber,
+              size.int64Value > 0 else {
+            throw DNGConverterError.outputMissing(destinationURL)
+        }
+    }
+
+    public func convertBatch(
+        sourceURLs: [URL],
+        outputDirectory: URL,
+        converterPath: String,
+        compression: DNGCompression
+    ) throws {
+        guard !sourceURLs.isEmpty else { return }
+        try runConverter(
+            argsPrefix: compressionFlag(compression) + ["-p1", "-fl", "-d", outputDirectory.path],
+            sourcePaths: sourceURLs.map(\.path),
+            outputDir: outputDirectory,
+            converterPath: converterPath
+        )
+    }
+
+    public func cancelCurrent() {
+        lock.lock()
+        let proc = currentProcess
+        lock.unlock()
+        if let proc, proc.isRunning {
+            proc.terminate()
+        }
+    }
+
+    private func compressionFlag(_ compression: DNGCompression) -> [String] {
+        switch compression {
+        case .losslessCompressed:
+            return ["-c"]
+        case .uncompressed:
+            return ["-u"]
+        }
+    }
+
+    private func runConverter(
+        argsPrefix: [String],
+        sourcePaths: [String],
+        outputDir: URL,
+        converterPath: String
+    ) throws {
         guard isAvailable(at: converterPath) else {
             throw DNGConverterError.converterNotFound(converterPath)
         }
 
-        let outputDir = destinationURL.deletingLastPathComponent()
         try fileManager.createDirectory(at: outputDir, withIntermediateDirectories: true)
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: converterPath)
-
-        var args: [String] = []
-        switch compression {
-        case .losslessCompressed:
-            args.append("-c")
-        case .uncompressed:
-            args.append("-u")
-        }
-        args.append(contentsOf: [
-            "-p1",
-            "-fl",
-            "-d", outputDir.path,
-            "-o", destinationURL.lastPathComponent,
-            sourceURL.path
-        ])
-        process.arguments = args
+        process.arguments = argsPrefix + sourcePaths
 
         let stderrPipe = Pipe()
         process.standardError = stderrPipe
@@ -102,21 +168,6 @@ public final class AdobeDNGConverter: DNGConverting {
             let errString = String(data: errData, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? "未知錯誤"
             throw DNGConverterError.conversionFailed(exitCode: process.terminationStatus, message: errString)
-        }
-
-        guard let attrs = try? fileManager.attributesOfItem(atPath: destinationURL.path),
-              let size = attrs[.size] as? NSNumber,
-              size.int64Value > 0 else {
-            throw DNGConverterError.outputMissing(destinationURL)
-        }
-    }
-
-    public func cancelCurrent() {
-        lock.lock()
-        let proc = currentProcess
-        lock.unlock()
-        if let proc, proc.isRunning {
-            proc.terminate()
         }
     }
 }
